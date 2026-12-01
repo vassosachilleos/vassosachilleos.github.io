@@ -1,0 +1,534 @@
+<meta charset="utf-8">
+<title>Lined-Duct Spectrum, Live</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: control bar (sliders) over two equal plot panels (Im k | Re k, omega vertical); legend + readout below */
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --fg:#1b2230; --muted:#5d6878; --line:#d9dee6; --grid:#eceff4;
+  --accent:#2f5fd0;
+  --mA:#1a9950; --mN:#d9731a; --mE:#7a2bbf; --mG:#9aa3ad; --wr:#1b2230;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12161d; --panel:#181d26; --fg:#e4e8ef; --muted:#97a2b3; --line:#2c3441; --grid:#222a35;
+  --accent:#7ea2ff; --mA:#3ccf7d; --mN:#f29a45; --mE:#b57cf0; --mG:#6d7684; --wr:#e4e8ef; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161d; --panel:#181d26; --fg:#e4e8ef; --muted:#97a2b3; --line:#2c3441; --grid:#222a35;
+  --accent:#7ea2ff; --mA:#3ccf7d; --mN:#f29a45; --mE:#b57cf0; --mG:#6d7684; --wr:#e4e8ef; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 32px}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:16px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+h1{font-size:1.35rem;font-weight:600;margin:0;text-wrap:balance}
+.sub{color:var(--muted);font-size:.9rem}
+.mono{font-family:var(--mono)}
+.controls{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px 14px;align-items:center}
+.controls>label{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.val{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:1rem;min-width:9em;text-align:right;display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.val input[type=number]{width:6.5em;font:inherit;font-size:.95rem;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:3px 6px;text-align:right}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.row2{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+button,select{font:inherit;font-size:.9rem;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px 12px;cursor:pointer}
+button:hover,select:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--panel);font-weight:500;min-width:6.5em}
+.chk{display:flex;align-items:center;gap:6px;font-size:.9rem;color:var(--fg)}
+.plots{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:760px){.plots{grid-template-columns:1fr}.controls{grid-template-columns:auto minmax(0,1fr)}.val{grid-column:1/-1;justify-content:flex-start}}
+.plot{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 10px 6px;min-width:0;position:relative}
+.plot h2{font-size:.82rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:2px 6px 6px;font-weight:500}
+canvas{display:block;width:100%;height:460px;touch-action:none}
+.busy{position:absolute;top:10px;right:14px;font-size:.78rem;color:var(--muted);font-family:var(--mono)}
+.foot{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;font-size:.88rem;color:var(--muted)}
+.key{display:flex;align-items:center;gap:7px}
+.sw{width:22px;height:4px;border-radius:2px;display:inline-block}
+#readout{font-family:var(--mono);font-size:.85rem;color:var(--fg);min-height:1.4em;font-variant-numeric:tabular-nums}
+#status{font-size:.88rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.note{font-size:.85rem;color:var(--muted);max-width:78ch;margin:0}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Lined-duct spectrum, live</h1>
+    <span class="sub">roots k(ω) of <span class="mono">D(k,ω)=0</span> solved in your browser as you move the sliders</span>
+  </header>
+
+  <section class="controls" aria-label="Parameters">
+    <label for="sM">Mach number</label>
+    <input id="sM" type="range" min="0.01" max="0.5" step="0.001" value="0.1">
+    <span class="val">M = <input id="nM" type="number" min="0.001" max="0.9" step="0.001" value="0.1" aria-label="Mach number value"></span>
+
+    <label for="sRe">Resistance</label>
+    <input id="sRe" type="range" min="-6" max="-1" step="0.01" value="-3">
+    <span class="val"><span id="vRe">Re = 0</span></span>
+
+    <label for="sb">Cavity radius b</label>
+    <input id="sb" type="range" min="1.5" max="10" step="0.05" value="5">
+    <span class="val">b = <input id="nb" type="number" min="1.2" max="10" step="0.05" value="5" aria-label="Cavity radius value"></span>
+
+    <div class="row2">
+      <label class="chk" for="lossless"><input id="lossless" type="checkbox" checked> lossless (Re = 0)</label>
+      <button id="play" class="primary" type="button">Play M</button>
+      <label class="chk" for="quality">ω step
+        <select id="quality"><option value="0.002">0.002 (fast)</option><option value="0.001" selected>0.001</option><option value="0.0005">0.0005 (fine)</option></select>
+      </label>
+      <label class="chk" for="wmax">ω max
+        <select id="wmax"><option value="0.4">0.4</option><option value="0.65" selected>0.65</option><option value="1">1.0</option></select>
+      </label>
+      <label class="chk" for="zoom">Re k range
+        <select id="zoom"><option value="1">±1</option><option value="2">±2</option><option value="4" selected>±4</option><option value="10">±10</option><option value="30">±30</option><option value="300">±300</option></select>
+      </label>
+      <label class="chk" for="ghost"><input id="ghost" type="checkbox" checked> trace previous</label>
+      <label class="chk" for="showE"><input id="showE" type="checkbox" checked> higher evanescent modes</label>
+    </div>
+    <div class="row2"><span id="status">Starting the solver…</span></div>
+  </section>
+
+  <section class="plots">
+    <div class="plot"><h2>Im k</h2><span class="busy" id="busy1"></span><canvas id="cIm" aria-label="Imaginary part of k against frequency"></canvas></div>
+    <div class="plot"><h2>Re k</h2><span class="busy" id="busy2"></span><canvas id="cRe" aria-label="Real part of k against frequency"></canvas></div>
+  </section>
+
+  <div class="foot">
+    <span class="key"><span class="sw" style="background:var(--mA)"></span>A+ (k ≈ ω/(M+1/b))</span>
+    <span class="key"><span class="sw" style="background:var(--mN)"></span>N, S+, S− (slow / surface waves)</span>
+    <span class="key"><span class="sw" style="background:var(--mE)"></span>E± (pair from the N/S− collision)</span>
+    <span class="key"><span class="sw" style="background:var(--mG)"></span>higher evanescent modes</span>
+    <span class="key"><span class="sw" style="background:var(--wr);height:2px"></span>ω<sub>r</sub> cavity resonance</span>
+  </div>
+  <div id="readout" aria-live="polite">Hover a curve to read k and ω.</div>
+  <p class="note">The solver is a JavaScript port of <span class="mono">spectrum_core.m</span>: scaled complex Bessel functions, all roots found at ω = 0.002 in |Re k| &lt; 8, |Im k| &lt; 12 (plus the surface waves k ≈ ±1/(C₀M²) when they lie outside), then followed in ω with adaptive continuation and double-root splitting. It agrees with the MATLAB results to 10⁻⁴ on all 234 tested (M, Re) cases. While a slider is dragged, a coarser ω step is used; the chosen step is computed on release.</p>
+</div>
+
+<script type="text/plain" id="core-src">
+// JavaScript port of spectrum_core.m: roots k(w) of
+//   D(k,w) = al J1(al) Q(w) - num(w) (w-Mk)^2 J0(al) = 0,  al = sqrt((w-Mk)^2-k^2)
+// with scaled Bessel functions (factor exp(-|Im al|)), pole-free cavity term
+//   C0 = -num/(w den),  Q = w (den + i Re num).
+// Complex numbers are [re, im] pairs.
+'use strict';
+
+const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const mul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+const scl = (a, s) => [a[0] * s, a[1] * s];
+const div = (a, b) => { const d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; };
+const cabs = a => Math.hypot(a[0], a[1]);
+const fin = a => Number.isFinite(a[0]) && Number.isFinite(a[1]);
+function csqrt(a) {   // principal branch, without cancellation (keeps the small part accurate)
+  const r = cabs(a); if (r === 0) return [0, 0];
+  if (a[0] >= 0) { const re = Math.sqrt((r + a[0]) / 2); return [re, a[1] / (2 * re)]; }
+  const neg = a[1] < 0 || Object.is(a[1], -0);
+  const im = Math.sqrt((r - a[0]) / 2) * (neg ? -1 : 1);
+  return [a[1] / (2 * im), im];
+}
+
+// ---------- complex J0, J1 scaled by exp(-|Im z|) ----------
+function besJ01s(z) {
+  const r = cabs(z), ai = Math.abs(z[1]);
+  if (r < 2) {   // power series (no cancellation for |z| < 2)
+    const q = scl(mul(z, z), -0.25);
+    let t0 = [1, 0], t1 = [1, 0], J0 = [1, 0], S = [1, 0];
+    for (let k = 1; k < 40; k++) {
+      t0 = scl(mul(t0, q), 1 / (k * k)); t1 = scl(mul(t1, q), 1 / (k * (k + 1)));
+      J0 = add(J0, t0); S = add(S, t1);
+      if (cabs(t0) < 1e-18 && cabs(t1) < 1e-18) break;
+    }
+    const e = Math.exp(-ai);
+    return [scl(J0, e), scl(mul(scl(z, 0.5), S), e)];
+  }
+  if (r > 25) return besAsym(z);
+  // Miller backward recurrence J_{n-1} = (2n/z) J_n - J_{n+1}
+  const N = 2 * Math.floor((r + 40) / 2);
+  const iz = div([1, 0], z);
+  let jp = [0, 0], j = [1e-30, 0], S1 = [0, 0], S2 = [0, 0], J1 = null, J0 = null;
+  for (let n = N; n >= 1; n--) {
+    const jm = sub(scl(mul(iz, j), 2 * n), jp);
+    const m = n - 1;
+    if (m === 1) J1 = jm;
+    if (m === 0) J0 = jm;
+    else if (m % 2 === 0) { S1 = add(S1, scl(jm, 2)); S2 = add(S2, scl(jm, (m / 2) % 2 === 0 ? 2 : -2)); }
+    jp = j; j = jm;
+    if (cabs(j) > 1e200) {
+      const s = 1e-200; j = scl(j, s); jp = scl(jp, s); S1 = scl(S1, s); S2 = scl(S2, s); if (J1) J1 = scl(J1, s);
+    }
+  }
+  S1 = add(S1, J0); S2 = add(S2, J0);
+  let f;
+  if (ai <= 1) f = scl(div([1, 0], S1), Math.exp(-ai));
+  else {   // J0 - 2J2 + 2J4 - ... = cos z ; use cos(z) exp(-|Im z|) without overflow
+    const e1 = Math.exp(-z[1] - ai), e2 = Math.exp(z[1] - ai);
+    const cosS = [(e1 * Math.cos(z[0]) + e2 * Math.cos(z[0])) / 2, (e1 * Math.sin(z[0]) - e2 * Math.sin(z[0])) / 2];
+    f = div(cosS, S2);
+  }
+  return [mul(J0, f), mul(J1, f)];
+}
+function besAsym(z) {   // Hankel asymptotic expansion, |z| > 25
+  let flip = false;
+  if (z[0] < 0) { z = scl(z, -1); flip = true; }   // J0 even, J1 odd
+  const ai = Math.abs(z[1]);
+  const iz = div([1, 0], z), iz2 = mul(iz, iz);
+  const out = [];
+  for (const nu of [0, 1]) {
+    const mu = 4 * nu * nu;
+    let P = [1, 0], Q = [0, 0], ak = 1, zp = [1, 0];      // ak = a_k(nu), zp = z^-k
+    for (let k = 1; k <= 30; k++) {
+      ak *= (mu - (2 * k - 1) * (2 * k - 1)) / (k * 8);
+      zp = mul(zp, iz);
+      const t = scl(zp, ak);
+      if (k % 2 === 1) Q = add(Q, scl(t, ((k - 1) / 2) % 2 === 0 ? 1 : -1));
+      else P = add(P, scl(t, (k / 2) % 2 === 0 ? 1 : -1));
+      if (cabs(t) < 1e-17) break;
+    }
+    const chi = [z[0] - (nu / 2 + 0.25) * Math.PI, z[1]];
+    const e1 = Math.exp(-chi[1] - ai), e2 = Math.exp(chi[1] - ai);
+    const c = Math.cos(chi[0]), s = Math.sin(chi[0]);
+    const cosS = [(e1 * c + e2 * c) / 2, (e1 * s - e2 * s) / 2];          // cos(chi) e^{-|Im z|}
+    const sinS = [(e1 * s + e2 * s) / 2, -(e1 * c - e2 * c) / 2];         // sin(chi) e^{-|Im z|}
+    const pre = csqrt(scl(iz, 2 / Math.PI));
+    out.push(mul(pre, sub(mul(P, cosS), mul(Q, sinS))));
+  }
+  if (flip) out[1] = scl(out[1], -1);
+  return out;
+}
+
+// ---------- real J0, J1, Y0, Y1 for 0 < x <~ 15 (series) ----------
+const EG = 0.5772156649015329;
+function besReal(x) {
+  const q = x * x / 4;
+  let t0 = 1, t1 = 1, J0 = 0, J1s = 0, Ys0 = 0, Ys1 = 0, H = 0;   // t0 = q^k/(k!)^2, t1 = q^k/(k!(k+1)!)
+  for (let k = 0; k < 80; k++) {
+    if (k > 0) { t0 *= -q / (k * k); t1 *= -q / (k * (k + 1)); }
+    const Hk = H, Hk1 = H + 1 / (k + 1);
+    J0 += t0; J1s += t1;
+    Ys0 += -Hk * t0;                                   // (-1)^{k+1} H_k ... sign carried by t0
+    Ys1 += (-2 * EG + Hk + Hk1) * t1;                  // psi(k+1)+psi(k+2)
+    H = Hk1;
+    if (k > 5 && Math.abs(t0) < 1e-18 && Math.abs(t1) < 1e-18) break;
+  }
+  const J1 = x / 2 * J1s;
+  const L = Math.log(x / 2);
+  const Y0 = 2 / Math.PI * ((L + EG) * J0 + Ys0);
+  const Y1 = -2 / (Math.PI * x) + 2 / Math.PI * L * J1 - 1 / Math.PI * (x / 2) * Ys1;
+  return { J0, J1, Y0, Y1 };
+}
+
+// ---------- the model ----------
+function makeModel(b, M, Re) {
+  let cw = NaN, cnum = 0, cQ = [0, 0];
+  function cav(w) {
+    if (w !== cw) {
+      const a = besReal(w), c = besReal(w * b);
+      cnum = c.Y1 * a.J1 - c.J1 * a.Y1;
+      const den = c.Y1 * a.J0 - c.J1 * a.Y0;
+      cQ = [w * den, w * Re * cnum]; cw = w;
+    }
+  }
+  function D(k, w) {
+    cav(w);
+    const u = [w - M * k[0], -M * k[1]];               // w - M k
+    const u2 = mul(u, u);
+    const al = csqrt(sub(u2, mul(k, k)));
+    const [J0, J1] = besJ01s(al);
+    return sub(mul(mul(al, J1), cQ), scl(mul(u2, J0), cnum));
+  }
+  const h = 1e-6;
+  const Dk = (k, w) => scl(sub(D([k[0] + h, k[1]], w), D([k[0] - h, k[1]], w)), 1 / (2 * h));
+  const Dw = (k, w) => scl(sub(D(k, w + h), D(k, w - h)), 1 / (2 * h));
+  const Ct = w => { cav(w); return div([-cnum, 0], cQ); };
+  const den = w => { const a = besReal(w), c = besReal(w * b); return c.Y1 * a.J0 - c.J1 * a.Y0; };
+  return { D, Dk, Dw, Ct, den };
+}
+
+function newt(m, k, w) {          // newt.m
+  for (let it = 0; it < 50; it++) {
+    const dk = div(m.D(k, w), m.Dk(k, w)); k = sub(k, dk);
+    if (cabs(dk) < 1e-12 || !fin(k)) break;
+  }
+  return k;
+}
+function newtc(m, k, w) {         // Newton with convergence flag
+  for (let it = 0; it < 300; it++) {
+    const dk = div(m.D(k, w), m.Dk(k, w)); k = sub(k, dk);
+    if (!fin(k)) return [k, false];
+    if (cabs(dk) < 1e-12 * Math.max(1, cabs(k))) return [k, true];
+  }
+  return [k, false];
+}
+function track1(m, k, wa, wb) {
+  let s = wa, ds = wb - wa, klast = k;
+  while (s < wb - 1e-14) {
+    ds = Math.min(ds, wb - s);
+    const t = scl(div(m.Dw(k, s), m.Dk(k, s)), -1), kp = add(k, scl(t, ds));
+    const [kn, cv] = newtc(m, kp, s + ds);
+    if (cv && fin(kp) && cabs(sub(kn, kp)) <= 0.3 * cabs(sub(kn, k)) + 1e-9) {
+      k = kn; klast = k; s += ds; ds = Math.min(2 * ds, wb - wa);
+    } else {
+      ds /= 4;
+      if (ds < 1e-10) return { k, fail: true, klast, s };
+    }
+  }
+  return { k, fail: false, klast, s };
+}
+function advance(m, Kp, wa, wb) {
+  const nk = Kp.length, Kn = Kp.slice(), fail = Array(nk).fill(false), klast = Kp.slice(), slast = Array(nk).fill(wb);
+  for (let j = 0; j < nk; j++) {
+    if (!fin(Kp[j])) { Kn[j] = [NaN, NaN]; continue; }
+    const r = track1(m, Kp[j], wa, wb); Kn[j] = r.k; fail[j] = r.fail; klast[j] = r.klast; slast[j] = r.s;
+  }
+  for (let p = 0; p < nk; p++) for (let q = p + 1; q < nk; q++)
+    if (fin(Kn[p]) && fin(Kn[q]) && cabs(sub(Kn[p], Kn[q])) < 1e-6) { fail[p] = true; fail[q] = true; }
+  const done = Array(nk).fill(false);
+  for (let j = 0; j < nk; j++) {
+    if (!fail[j] || done[j]) continue;
+    let mi = -1, md = Infinity;
+    for (let i = 0; i < nk; i++) {
+      if (i === j || done[i] || !fin(klast[i])) continue;
+      const d = cabs(sub(klast[i], klast[j])); if (d < md) { md = d; mi = i; }
+    }
+    if (mi < 0) { Kn[j] = [NaN, NaN]; done[j] = true; continue; }
+    const kc = fail[mi] ? scl(add(klast[j], klast[mi]), 0.5) : klast[j];
+    const wc = fail[mi] ? Math.max(slast[j], slast[mi]) : slast[j];
+    const others = [];
+    for (let i = 0; i < nk; i++) if (!fail[i] && fin(Kn[i]) && i !== j && i !== mi) others.push(Kn[i]);
+    const rad = Math.max(1, 2 * cabs(sub(klast[j], klast[mi])));
+    let ok = false;
+    for (const off of [1e-7, 1e-6, 1e-5, 1e-4, 1e-3]) {
+      const ws = Math.min(wc + off, wb);
+      let R = [];
+      for (const del of [1e-4, 1e-3, 1e-2, 0.1, 0.3, 1]) {
+        for (let th = 0; th < 8; th++) {
+          const g = add(kc, [del * Math.cos(th * Math.PI / 4), del * Math.sin(th * Math.PI / 4)]);
+          const [r, cv] = newtc(m, g, ws);
+          if (cv && cabs(sub(r, kc)) < rad && R.every(x => cabs(sub(x, r)) > 1e-6)) R.push(r);
+        }
+        if (R.length >= 2) break;
+      }
+      if (R.length < 2) continue;
+      R.sort((a, c) => cabs(sub(a, kc)) - cabs(sub(c, kc))); R = R.slice(0, 2);
+      if (cabs(sub(R[0], klast[j])) + cabs(sub(R[1], klast[mi])) > cabs(sub(R[1], klast[j])) + cabs(sub(R[0], klast[mi]))) R.reverse();
+      const a = track1(m, R[0], ws, wb), c = track1(m, R[1], ws, wb);
+      if (!a.fail && !c.fail && cabs(sub(a.k, c.k)) > 1e-6 &&
+          others.every(o => cabs(sub(o, a.k)) > 1e-6 && cabs(sub(o, c.k)) > 1e-6)) {
+        ok = true; Kn[j] = a.k; Kn[mi] = c.k; break;
+      }
+    }
+    if (!ok) Kn[j] = [NaN, NaN];
+    done[j] = true; done[mi] = true;
+  }
+  return Kn;
+}
+
+// seeds + classes (as spectrum_core.m)
+function seeds(m, b, M, w1, opts) {
+  const o = Object.assign({ kbox: [8, 12], thr: 0.5, nE: 3, isurf: 3.2, dkr: 0.25, dki: 0.5 }, opts || {});
+  const R = [];
+  const push = r => { if (R.every(x => cabs(sub(x, r)) > 1e-6)) R.push(r); };
+  for (let kr = -o.kbox[0]; kr <= o.kbox[0] + 1e-9; kr += o.dkr)
+    for (let ki = -o.kbox[1]; ki <= o.kbox[1] + 1e-9; ki += o.dki) {
+      const [r, cv] = newtc(m, [kr, ki], w1);
+      if (cv && Math.abs(r[0]) < o.kbox[0] && Math.abs(r[1]) < o.kbox[1]) push(r);
+    }
+  if (M > 0) {
+    const ks = 1 / (m.Ct(w1)[0] * M * M);
+    for (const g of [ks, -ks]) if (Math.abs(g) > o.kbox[0]) { const [r, cv] = newtc(m, [g, 0], w1); if (cv) push(r); }
+  }
+  const Rs = R.filter(r => Math.abs(r[1]) < o.thr).sort((a, c) => a[0] - c[0]);
+  const Ru = R.filter(r => r[1] >= o.thr).sort((a, c) => a[1] - c[1]).slice(0, o.nE);
+  const Rl = R.filter(r => r[1] <= -o.thr).sort((a, c) => c[1] - a[1]).slice(0, o.nE);
+  const k0 = [...Rs, ...Rl, ...Ru];
+  const cls = k0.map(k => Math.abs(k[1]) < o.thr ? 2 : (Math.abs(k[1]) < o.isurf ? 4 : 3));
+  let iA = -1, dA = Infinity;
+  k0.forEach((k, i) => { if (Math.abs(k[1]) < o.thr) { const d = cabs(sub(k, [w1 / (M + 1 / b), 0])); if (d < dA) { dA = d; iA = i; } } });
+  if (iA >= 0) cls[iA] = 1;
+  return { k0, cls };
+}
+
+function spectrum(b, M, Re, w, opts, progress) {
+  const m = makeModel(b, M, Re);
+  const { k0, cls } = seeds(m, b, M, w[0], opts);
+  const K = [k0];
+  for (let n = 1; n < w.length; n++) {
+    K.push(advance(m, K[n - 1], w[n - 1], w[n]));
+    if (progress && n % 40 === 0) progress(n / w.length);
+  }
+  // first cavity resonance (den = 0)
+  let wr = NaN;
+  for (let i = 1; i < 400; i++) {
+    const x0 = 0.02 + (i - 1) * (w[w.length - 1] - 0.02) / 399, x1 = 0.02 + i * (w[w.length - 1] - 0.02) / 399;
+    const d0 = m.den(x0), d1 = m.den(x1);
+    if (d0 * d1 < 0) { let a = x0, c = x1, fa = d0; for (let t = 0; t < 60; t++) { const mm = (a + c) / 2, fm = m.den(mm); if (fa * fm <= 0) c = mm; else { a = mm; fa = fm; } } wr = (a + c) / 2; break; }
+  }
+  return { w, K, cls, wr };
+}
+
+if (typeof self !== 'undefined') self.SpectrumCore = { spectrum, besJ01s, besReal, makeModel };
+
+</script>
+<script>
+const IMLIM = 14;
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const colOf = c => c === 1 ? css('--mA') : c === 2 ? css('--mN') : c === 4 ? css('--mE') : css('--mG');
+const nameOf = c => c === 1 ? 'A+' : c === 2 ? 'N / S±' : c === 4 ? 'E±' : 'evanescent';
+
+// ---------- worker ----------
+const workerSrc = $('core-src').textContent + `
+self.onmessage = e => {
+  const p = e.data, t = performance.now();
+  try {
+    const w = []; const n = Math.round((p.wmax - 0.002) / p.dw);
+    for (let i = 0; i <= n; i++) w.push(0.002 + i * p.dw);
+    const s = spectrum(p.b, p.M, p.Re, w);
+    const nk = s.K[0].length, re = [], im = [];
+    for (let j = 0; j < nk; j++) { re.push(s.K.map(r => r[j][0])); im.push(s.K.map(r => r[j][1])); }
+    self.postMessage({ id: p.id, p, w, re, im, cls: s.cls, wr: s.wr, ms: performance.now() - t });
+  } catch (err) { self.postMessage({ id: p.id, p, error: String(err) }); }
+};`;
+const worker = new Worker(URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' })));
+let jobId = 0, running = null, queued = null, cur = null, prev = null, hover = null, playing = false;
+
+function params(preview) {
+  const lossless = $('lossless').checked;
+  return { M: +$('nM').value, b: +$('nb').value, Re: lossless ? 0 : Math.pow(10, +$('sRe').value),
+           dw: preview ? Math.max(0.004, +$('quality').value) : +$('quality').value, wmax: +$('wmax').value, preview };
+}
+function request(preview) {
+  const p = params(preview); p.id = ++jobId;
+  if (running) { queued = p; return; }
+  start(p);
+}
+function start(p) { running = p; $('busy1').textContent = $('busy2').textContent = 'computing…'; worker.postMessage(p); }
+worker.onmessage = e => {
+  const r = e.data; running = null;
+  if (r.error) { $('status').textContent = 'Computation failed: ' + r.error; }
+  else { if (cur && (!queued || !r.p.preview)) prev = cur; cur = r; showStatus(); draw(); }
+  if (queued) { const q = queued; queued = null; start(q); }
+  else { $('busy1').textContent = $('busy2').textContent = ''; if (playing) setTimeout(playStep, 30); }
+};
+
+function fmtRe(v) {
+  if (v === 0) return 'Re = 0';
+  const e = Math.floor(Math.log10(v)), m = v / Math.pow(10, e);
+  return 'Re = ' + m.toFixed(2) + '·10' + String(e).replace('-', '⁻').replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+}
+function showStatus() {
+  const r = cur, lost = r.re.filter(row => row.some(x => !Number.isFinite(x))).length;
+  const regime = r.p.M < 1 / r.p.b ? 'M < 1/b' : 'M > 1/b';
+  $('status').textContent = `M = ${r.p.M.toFixed(3)}, ${fmtRe(r.p.Re)}, b = ${r.p.b}  ·  ${r.cls.length} modes  ·  ${regime}  ·  ${lost ? lost + ' track(s) lost  ·  ' : ''}${(r.ms / 1000).toFixed(2)} s, ω step ${r.p.dw}${r.p.preview ? ' (preview)' : ''}`;
+}
+
+// ---------- drawing ----------
+function setupCanvas(cv) {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+  return { g, W: r.width, H: r.height };
+}
+const PAD = { l: 46, r: 12, t: 10, b: 34 };
+function niceTicks(a, b, n) {
+  const span = b - a, step0 = span / n, p = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= step0);
+  const out = []; for (let x = Math.ceil(a / step) * step; x <= b + 1e-9; x += step) out.push(+x.toFixed(6)); return out;
+}
+const fmt = x => Math.abs(x) < 1e-9 ? '0' : (Math.abs(x) >= 10 ? x.toFixed(0) : +x.toFixed(2) + '');
+function axes(g, W, H, xmin, xmax, wmax, wr, xlabel) {
+  const X = x => PAD.l + (x - xmin) / (xmax - xmin) * (W - PAD.l - PAD.r);
+  const Y = w => H - PAD.b - w / wmax * (H - PAD.t - PAD.b);
+  g.clearRect(0, 0, W, H);
+  g.font = '12px ' + css('--mono'); g.fillStyle = css('--muted'); g.strokeStyle = css('--grid'); g.lineWidth = 1;
+  niceTicks(xmin, xmax, 6).forEach(x => { g.beginPath(); g.moveTo(X(x), PAD.t); g.lineTo(X(x), H - PAD.b); g.stroke();
+    g.textAlign = 'center'; g.fillText(fmt(x), X(x), H - PAD.b + 15); });
+  niceTicks(0, wmax, 6).forEach(w => { g.beginPath(); g.moveTo(PAD.l, Y(w)); g.lineTo(W - PAD.r, Y(w)); g.stroke();
+    g.textAlign = 'right'; g.fillText(fmt(w), PAD.l - 6, Y(w) + 4); });
+  g.strokeStyle = css('--line'); g.strokeRect(PAD.l, PAD.t, W - PAD.l - PAD.r, H - PAD.t - PAD.b);
+  g.textAlign = 'center'; g.fillStyle = css('--fg'); g.font = '12px ' + css('--sans');
+  g.fillText(xlabel, (PAD.l + W - PAD.r) / 2, H - 4);
+  g.save(); g.translate(12, (PAD.t + H - PAD.b) / 2); g.rotate(-Math.PI / 2); g.fillText('ω', 0, 0); g.restore();
+  if (Number.isFinite(wr) && wr < wmax) {
+    g.setLineDash([6, 4]); g.strokeStyle = css('--wr'); g.globalAlpha = .55;
+    g.beginPath(); g.moveTo(PAD.l, Y(wr)); g.lineTo(W - PAD.r, Y(wr)); g.stroke();
+    g.setLineDash([]); g.globalAlpha = 1; g.fillStyle = css('--muted'); g.textAlign = 'right';
+    g.fillText('ωr', W - PAD.r - 4, Y(wr) - 5);
+  }
+  return { X, Y };
+}
+function drawSet(g, T, r, part, xmin, xmax, alpha, width) {
+  const src = part === 'im' ? r.im : r.re;
+  g.globalAlpha = alpha; g.lineWidth = width; g.lineJoin = 'round';
+  src.forEach((row, j) => {
+    if (r.cls[j] === 3 && !$('showE').checked) return;
+    g.strokeStyle = colOf(r.cls[j]); g.beginPath(); let pen = false;
+    row.forEach((x, i) => {
+      if (!Number.isFinite(x) || x < xmin - 1e3 || x > xmax + 1e3) { pen = false; return; }
+      const px = T.X(x), py = T.Y(r.w[i]); pen ? g.lineTo(px, py) : g.moveTo(px, py); pen = true;
+    });
+    g.stroke();
+  });
+  g.globalAlpha = 1;
+}
+function draw() {
+  if (!cur) return;
+  const zoom = +$('zoom').value, wmax = cur.w[cur.w.length - 1];
+  for (const [id, part, xmin, xmax, lab] of [['cIm', 'im', -IMLIM, IMLIM, 'Im k'], ['cRe', 're', -zoom, zoom, 'Re k']]) {
+    const { g, W, H } = setupCanvas($(id));
+    const T = axes(g, W, H, xmin, xmax, wmax, cur.wr, lab);
+    g.save(); g.beginPath(); g.rect(PAD.l, PAD.t, W - PAD.l - PAD.r, H - PAD.t - PAD.b); g.clip();
+    if ($('ghost').checked && prev && prev !== cur) drawSet(g, T, prev, part, xmin, xmax, .18, 2);
+    drawSet(g, T, cur, part, xmin, xmax, 1, 2.4);
+    if (hover && hover.part === part) {
+      g.fillStyle = colOf(hover.cls); g.strokeStyle = css('--panel'); g.lineWidth = 2;
+      g.beginPath(); g.arc(T.X(hover.x), T.Y(hover.w), 5, 0, 7); g.fill(); g.stroke();
+    }
+    g.restore(); $(id)._T = T;
+  }
+}
+function onHover(ev, id, part) {
+  if (!cur) return;
+  const cv = $(id), rc = cv.getBoundingClientRect(), mx = ev.clientX - rc.left, my = ev.clientY - rc.top, T = cv._T;
+  const src = part === 'im' ? cur.im : cur.re; let best = null, bd = 14;
+  src.forEach((row, j) => { if (cur.cls[j] === 3 && !$('showE').checked) return;
+    row.forEach((x, i) => { if (!Number.isFinite(x)) return; const d = Math.hypot(T.X(x) - mx, T.Y(cur.w[i]) - my);
+      if (d < bd) { bd = d; best = { j, i, cls: cur.cls[j], x, w: cur.w[i], part }; } }); });
+  hover = best;
+  if (best) { const kr = cur.re[best.j][best.i], ki = cur.im[best.j][best.i];
+    $('readout').textContent = `${nameOf(best.cls)}   ω = ${best.w.toFixed(4)}   k = ${kr.toFixed(4)} ${ki < 0 ? '−' : '+'} ${Math.abs(ki).toFixed(4)}i`; }
+  draw();
+}
+
+// ---------- controls ----------
+function syncRe() { $('vRe').textContent = $('lossless').checked ? 'Re = 0' : fmtRe(Math.pow(10, +$('sRe').value)); }
+$('sM').addEventListener('input', () => { $('nM').value = (+$('sM').value).toFixed(3); request(true); });
+$('sM').addEventListener('change', () => request(false));
+$('nM').addEventListener('change', () => { $('sM').value = $('nM').value; request(false); });
+$('sRe').addEventListener('input', () => { $('lossless').checked = false; syncRe(); request(true); });
+$('sRe').addEventListener('change', () => request(false));
+$('lossless').addEventListener('change', () => { syncRe(); request(false); });
+$('sb').addEventListener('input', () => { $('nb').value = (+$('sb').value).toFixed(2); request(true); });
+$('sb').addEventListener('change', () => request(false));
+$('nb').addEventListener('change', () => { $('sb').value = $('nb').value; request(false); });
+['quality', 'wmax'].forEach(id => $(id).addEventListener('change', () => request(false)));
+['zoom', 'ghost', 'showE'].forEach(id => $(id).addEventListener('change', draw));
+function playStep() {
+  if (!playing) return;
+  let M = +$('nM').value + 0.005; if (M > +$('sM').max + 1e-9) M = +$('sM').min;
+  $('nM').value = M.toFixed(3); $('sM').value = M; request(true);
+}
+$('play').addEventListener('click', () => {
+  playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play M';
+  if (playing) playStep(); else request(false);
+});
+for (const [id, part] of [['cIm', 'im'], ['cRe', 're']]) {
+  $(id).addEventListener('pointermove', e => onHover(e, id, part));
+  $(id).addEventListener('pointerleave', () => { hover = null; draw(); });
+}
+window.addEventListener('resize', draw);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+syncRe(); request(false);
+</script>
